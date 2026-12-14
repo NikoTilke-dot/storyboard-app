@@ -1,0 +1,49 @@
+{
+  "name": "storyboard-app",
+  "version": "1.0.0",
+  "description": "Storyboard – Das Buch: interaktive Story-Struktur als Desktop-App",
+  "main": "main.js",
+  "author": "Storyboard",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "de.storyboard.app",
+    "productName": "Storyboard",
+    "artifactName": "Storyboard.exe",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "package.json",
+      "storyboard.html"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Storyboard.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

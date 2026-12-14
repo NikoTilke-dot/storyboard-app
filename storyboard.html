@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Storyboard – Das Buch</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: #101218; color: #e8ecf3; overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  /* ---------- Toolbar ---------- */
+  header {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; background: #171a21; border-bottom: 1px solid #262b36;
+    z-index: 50; user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; margin-right: 6px; }
+  .brand .book-ico {
+    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 17px;
+    background: linear-gradient(145deg, #3a2f14, #241d0c); border: 1px solid #8a6d2a;
+  }
+  .brand small { display: block; font-size: 10.5px; font-weight: 500; color: #8b94a5; letter-spacing: .02em; }
+  .sep { width: 1px; height: 24px; background: #2a2f3a; margin: 0 3px; }
+  .btn {
+    appearance: none; border: 1px solid #323949; background: #202532; color: #dde4f0;
+    padding: 6px 11px; border-radius: 8px; font-size: 13px; cursor: pointer; line-height: 1;
+    display: inline-flex; align-items: center; gap: 6px; transition: background .12s, border-color .12s;
+    font-family: inherit; white-space: nowrap;
+  }
+  .btn:hover { background: #283042; border-color: #45506a; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .38; cursor: default; transform: none; }
+  .btn.gold { border-color: #8a6d2a; background: #2b2210; }
+  .btn.gold:hover { background: #3a2e15; }
+  #zoomLabel { min-width: 56px; justify-content: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  input[type="range"]#zoomSlider { width: 110px; accent-color: #7aa2ff; cursor: pointer; }
+  #stats { margin-left: auto; font-size: 12px; color: #8b94a5; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { #stats { display: none; } input[type="range"]#zoomSlider { width: 70px; } }
+
+  /* ---------- Canvas ---------- */
+  #viewport {
+    flex: 1; position: relative; overflow: hidden; cursor: grab;
+    background-color: #11141a; touch-action: none;
+  }
+  #viewport.panning { cursor: grabbing; }
+  #viewport.space-pan { cursor: grab; }
+  #world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+  #threads { position: absolute; left: 0; top: 0; width: 10px; height: 10px; overflow: visible; pointer-events: none; }
+  .thread { fill: none; stroke: #5f769f; stroke-width: 2.5; opacity: .55; }
+  .thread.flow {
+    stroke: #9db9ff; stroke-width: 2; opacity: .8; stroke-dasharray: 1 9; stroke-linecap: round;
+    animation: flowmove 1.1s linear infinite;
+  }
+  @keyframes flowmove { to { stroke-dashoffset: -10; } }
+  .thread.hl { stroke: #ffc95e; stroke-width: 4; opacity: 1; }
+  .thread.flow.hl { stroke: #ffe1a0; }
+  .anchor-dot { stroke: #101218; stroke-width: 2; }
+
+  #tiles { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+  /* ---------- Kachel ---------- */
+  .tile {
+    position: absolute; pointer-events: auto; width: 272px;
+    display: flex; flex-direction: column;
+    background: linear-gradient(180deg, #212633, #1b202d);
+    border: 1px solid #39435a; border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.35);
+    user-select: none; touch-action: none;
+  }
+  .tile.pop { animation: pop .18s ease-out; }
+  @keyframes pop { from { transform: scale(.82); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+  .tile.selected { outline: 2px solid var(--accent, #7aa2ff); outline-offset: 2px; }
+  .tile.dragging { box-shadow: 0 22px 44px rgba(0,0,0,.6), 0 4px 10px rgba(0,0,0,.4); }
+  .tile.root {
+    background: linear-gradient(180deg, #332a15, #251e0e);
+    border: 1.5px solid #c79a35;
+    box-shadow: 0 12px 34px rgba(0,0,0,.5), 0 0 0 4px rgba(245,197,66,.08), 0 0 26px rgba(245,197,66,.14);
+  }
+  .tile-head {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; cursor: grab; min-height: 42px;
+  }
+  .tile:active .tile-head { cursor: grabbing; }
+  .tile-icon { font-size: 17px; line-height: 1; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .tile-title {
+    flex: 1; min-width: 0; background: transparent; border: none; outline: none; border-radius: 6px;
+    color: #f2f5fb; font: 600 15px inherit; padding: 3px 6px; margin-left: -6px;
+  }
+  .tile-title:focus { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .tile.root .tile-title { color: #ffd97a; font-size: 16.5px; }
+  .level-badge {
+    flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding: 3px 7px; border-radius: 20px; background: rgba(255,255,255,.09); color: #aeb9cd;
+  }
+  .tile.root .level-badge { background: rgba(245,197,66,.2); color: #ffd97a; }
+  .tile-img { border-top: 1px solid rgba(255,255,255,.07); line-height: 0; }
+  .tile-img img { width: 100%; height: 126px; object-fit: cover; display: block; pointer-events: none; }
+  .tile-bodywrap { flex: 1; display: flex; padding: 2px 10px 4px; min-height: 74px; }
+  .tile-body {
+    flex: 1; width: 100%; resize: none; border: none; outline: none; background: rgba(0,0,0,.22);
+    border-radius: 9px; color: #cfd8e8; font: 13.5px/1.5 inherit; padding: 9px 10px;
+  }
+  .tile-body:focus { box-shadow: inset 0 0 0 1.5px var(--accent, #7aa2ff); background: rgba(0,0,0,.32); }
+  .tile.root .tile-body { color: #e8dcbb; }
+  .tile-body::placeholder, .tile-title::placeholder { color: #67738a; }
+  .tile-body { scrollbar-width: thin; scrollbar-color: #3d475e transparent; }
+  .tile-body::-webkit-scrollbar { width: 9px; }
+  .tile-body::-webkit-scrollbar-track { background: rgba(255,255,255,.04); border-radius: 0 8px 8px 0; }
+  .tile-body::-webkit-scrollbar-thumb { background: #3d475e; border-radius: 6px; border: 2px solid rgba(27,32,45,.9); }
+  .tile-body::-webkit-scrollbar-thumb:hover { background: #53627e; }
+  .help-card { scrollbar-width: thin; scrollbar-color: #3d475e transparent; }
+  .help-card::-webkit-scrollbar { width: 10px; }
+  .help-card::-webkit-scrollbar-thumb { background: #3d475e; border-radius: 6px; }
+  .tile-foot { display: flex; align-items: center; gap: 5px; padding: 7px 9px 9px; }
+  .icon-btn {
+    appearance: none; border: 1px solid #343d52; background: #252c3d; color: #cfd8e8;
+    border-radius: 7px; font-size: 11px; padding: 4px 7px; cursor: pointer; font-family: inherit; line-height: 1.25;
+    white-space: nowrap; flex: none;
+  }
+  .icon-btn:hover { background: #303a50; border-color: #4a5875; }
+  .icon-btn.danger:hover { background: #4a2430; border-color: #7d3549; color: #ffb3c2; }
+  .icon-btn:disabled { opacity: .35; cursor: default; }
+  .tile-meta { margin-left: auto; font-size: 10.5px; color: #7d879c; white-space: nowrap; }
+  .anchor {
+    position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent, #7aa2ff); border: 2px solid #12151d; transform: translateY(-50%); z-index: 2;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.25);
+  }
+  .anchor.left { left: -6px; } .anchor.right { right: -6px; }
+  .resize-handle {
+    position: absolute; right: 1px; bottom: 1px; width: 20px; height: 20px; cursor: nwse-resize;
+    opacity: 0; transition: opacity .12s; z-index: 3; touch-action: none;
+  }
+  .tile:hover .resize-handle, .tile.selected .resize-handle { opacity: .85; }
+  .resize-handle::after {
+    content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px;
+    border-right: 2px solid #8b98b2; border-bottom: 2px solid #8b98b2; border-radius: 0 0 4px 0;
+  }
+  .palette {
+    position: absolute; top: 44px; right: 10px; z-index: 5; display: none; gap: 6px;
+    background: rgba(16,19,26,.94); border: 1px solid #39435a; border-radius: 20px; padding: 6px 8px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.5);
+  }
+  .tile.palette-open .palette { display: flex; }
+  .swatch { width: 19px; height: 19px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); cursor: pointer; padding: 0; }
+  .swatch:hover { transform: scale(1.18); }
+
+  /* ---------- Minimap / Toast ---------- */
+  #minimap {
+    position: absolute; right: 14px; bottom: 14px; width: 184px; height: 124px; z-index: 30;
+    background: rgba(15,18,25,.88); border: 1px solid #323949; border-radius: 10px; overflow: hidden;
+    cursor: pointer; touch-action: none; backdrop-filter: blur(4px);
+  }
+  #minimap .mm-node { position: absolute; border-radius: 2px; opacity: .85; }
+  #minimap .mm-view { position: absolute; border: 1.5px solid #9db9ff; background: rgba(122,162,255,.12); border-radius: 3px; pointer-events: none; }
+  #minimap .mm-label {
+    position: absolute; left: 7px; top: 5px; font-size: 9px; letter-spacing: .08em; color: #aeb9cd;
+    text-transform: uppercase; font-weight: 700; pointer-events: none; z-index: 3;
+    background: rgba(15,18,25,.72); padding: 1px 5px; border-radius: 4px;
+  }
+  @media (max-width: 640px) { #minimap { display: none; } }
+  #toast {
+    position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 16px); z-index: 40;
+    background: #232a3b; border: 1px solid #45506a; color: #e8ecf3; font-size: 13px;
+    padding: 9px 16px; border-radius: 20px; opacity: 0; pointer-events: none; transition: all .22s;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5); max-width: 88vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- Hintbar ---------- */
+  #hintbar {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 6px 14px; background: #14171f; border-top: 1px solid #232833;
+    font-size: 11.5px; color: #8b94a5; user-select: none; min-height: 32px;
+  }
+  #hintbar b { color: #c3cdde; font-weight: 600; }
+  #hintbar .h-item { display: inline-flex; gap: 5px; align-items: center; }
+  @media (max-width: 900px) { #hintbar .h-hide { display: none; } }
+
+  /* ---------- Hilfe-Modal ---------- */
+  #helpOverlay {
+    position: fixed; inset: 0; background: rgba(6,8,12,.72); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 18px; backdrop-filter: blur(3px);
+  }
+  #helpOverlay.open { display: flex; }
+  .help-card {
+    background: #1b202d; border: 1px solid #39435a; border-radius: 16px; max-width: 620px; width: 100%;
+    max-height: 88vh; overflow-y: auto; padding: 24px 26px; box-shadow: 0 30px 70px rgba(0,0,0,.6);
+  }
+  .help-card h2 { font-size: 19px; margin-bottom: 4px; }
+  .help-card .sub { color: #8b94a5; font-size: 13px; margin-bottom: 16px; }
+  .help-card h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: #9db9ff; margin: 16px 0 7px; }
+  .help-card ul { list-style: none; display: grid; gap: 6px; font-size: 13.5px; color: #cfd8e8; }
+  .help-card li::before { content: "▸ "; color: #7aa2ff; }
+  kbd {
+    background: #2a3040; border: 1px solid #45506a; border-bottom-width: 2px; border-radius: 5px;
+    padding: 1px 6px; font: 11.5px inherit; color: #e8ecf3;
+  }
+  .help-card .close-row { margin-top: 20px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <span class="book-ico">📚</span>
+      <span>Storyboard<small>Das Buch &rarr; Szenen &rarr; Details</small></span>
+    </div>
+    <div class="sep"></div>
+    <button class="btn" id="btnZoomOut" title="Verkleinern (Mausrad oder -)">−</button>
+    <button class="btn" id="zoomLabel" title="Klicken: Alles anzeigen (0)">100&nbsp;%</button>
+    <button class="btn" id="btnZoomIn" title="Vergrößern (Mausrad oder +)">+</button>
+    <input type="range" id="zoomSlider" min="5" max="400" value="100" title="Zoom">
+    <div class="sep"></div>
+    <button class="btn" id="btnFit" title="Alles anzeigen (0)">⛶ Alles</button>
+    <button class="btn gold" id="btnBook" title="Zum Buch (Start-Kachel) zentrieren">📚 Zum Buch</button>
+    <button class="btn" id="btnNew" title="Neue freie Kachel in der Mitte erstellen">＋ Neue Kachel</button>
+    <div class="sep"></div>
+    <button class="btn" id="btnUndo" title="Rückgängig (Strg+Z)">↩</button>
+    <button class="btn" id="btnRedo" title="Wiederholen (Strg+Umschalt+Z)">↪</button>
+    <div class="sep"></div>
+    <button class="btn" id="btnExport" title="Als JSON speichern">⬇ Export</button>
+    <button class="btn" id="btnImport" title="JSON laden">⬆ Import</button>
+    <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    <button class="btn" id="btnReset" title="Beispiel-Storyboard neu laden">⟲ Demo</button>
+    <button class="btn" id="btnHelp" title="Hilfe & Steuerung">?</button>
+    <span id="stats"></span>
+  </header>
+
+  <div id="viewport">
+    <div id="world">
+      <svg id="threads"></svg>
+      <div id="tiles"></div>
+    </div>
+    <div id="minimap" title="Karte: Klicken/Ziehen zum Springen"><span class="mm-label">Karte</span></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="hintbar">
+    <span class="h-item">✋ <b>Ziehen</b> Hintergrund = bewegen</span>
+    <span class="h-item">🔍 <b>Mausrad</b> = zoomen (zur Mausposition)</span>
+    <span class="h-item">🖱️ <b>Rechtsklick auf Kachel</b> = Tochter-Kachel erstellen</span>
+    <span class="h-item">✏️ <b>Doppelklick</b> = Text bearbeiten</span>
+    <span class="h-item h-hide"><b>Entf</b> = löschen · <b>Leertaste</b> = bewegen · <b>Strg+Z</b> = rückgängig</span>
+  </div>
+</div>
+
+<div id="helpOverlay">
+  <div class="help-card">
+    <h2>📚 Storyboard – Steuerung</h2>
+    <p class="sub">Jede Kachel ist ein Teil deiner Geschichte. Töchter hängen als Fäden am Eltern-Element – bis zurück zum Buch.</p>
+    <h3>Bewegen &amp; Zoomen</h3>
+    <ul>
+      <li><b>Hintergrund ziehen</b> (oder <kbd>Leertaste</kbd> halten + ziehen, mittlere Maustaste) bewegt die gesamte Fläche.</li>
+      <li><b>Mausrad</b> zoomt beliebig von 5 % bis 400 % – immer genau zur Mausposition. Auf dem Touchpad: Wischen mit <kbd>Strg</kbd> oder Zwei-Finger-Pinch.</li>
+      <li>Auf dem Handy: ein Finger = bewegen/Kachel ziehen, zwei Finger = Pinch-Zoom.</li>
+    </ul>
+    <h3>Kacheln</h3>
+    <ul>
+      <li><b>Rechtsklick auf eine Kachel</b> erstellt sofort eine <b>Tochter-Kachel</b>, verbunden per Faden mit der Eltern-Kachel.</li>
+      <li>Rechtsklick oder Doppelklick auf <b>leere Fläche</b> erstellt eine neue freie Kachel an der Mausposition.</li>
+      <li>Kachel <b>am Kopfbereich ziehen</b> zum Verschieben (die Fäden folgen live mit).</li>
+      <li>Größe ändern: Griff unten rechts an der Kachel ziehen.</li>
+      <li>Buttons an jeder Kachel: ＋ Tochter · ⧉ Kopie (inkl. Unterbaum) · 🎨 Farbe · 🖼 Bild-URL · 🗑 Löschen.</li>
+      <li>Das 📚 <b>Buch</b> ist die Start-Kachel und kann nicht gelöscht werden.</li>
+    </ul>
+    <h3>Tastatur</h3>
+    <ul>
+      <li><kbd>Entf</kbd> löscht die markierte Kachel (inkl. ihrer Töchter), <kbd>Strg</kbd>+<kbd>D</kbd> kopiert sie.</li>
+      <li><kbd>Strg</kbd>+<kbd>Z</kbd> / <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>Z</kbd> = Rückgängig / Wiederholen.</li>
+      <li><kbd>+</kbd> / <kbd>−</kbd> zoomen, <kbd>0</kbd> = alles anzeigen, <kbd>Esc</kbd> = Auswahl/Hilfe schließen.</li>
+    </ul>
+    <h3>Speichern</h3>
+    <ul>
+      <li>Änderungen werden automatisch im Browser gespeichert (localStorage).</li>
+      <li>„Export“ lädt alles als JSON herunter, „Import“ lädt eine solche Datei wieder – zum Sichern oder Teilen.</li>
+    </ul>
+    <div class="close-row"><button class="btn" id="btnCloseHelp">Schließen</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Storyboard – unendliche Canvas, Zoom per Mausrad,
+   Töchter per Rechtsklick, Fäden bis zum Buch (Start-Kachel)
+   ============================================================ */
+const $ = sel => document.querySelector(sel);
+
+const LS_KEY = "storyboard-buch-v1";
+const MIN_SCALE = 0.05, MAX_SCALE = 4;
+const PALETTE = ["#7aa2ff", "#ff7a93", "#ffb84d", "#57d9a3", "#b78cff", "#4dd0e1", "#ff8a5c", "#a3d957"];
+const GOLD = "#f5c542";
+
+const viewport = $("#viewport");
+const world = $("#world");
+const tilesEl = $("#tiles");
+const threadsEl = $("#threads");
+const minimapEl = $("#minimap");
+const toastEl = $("#toast");
+
+/* ---------- Zustand ---------- */
+let nodes = [];            // {id,parentId,x,y,w,h,title,body,color,img,z}
+let counter = 0, zTop = 1;
+let selectedId = null;
+let freshId = null;        // ID der frisch erstellten Kachel (für Pop-Animation)
+let view = { tx: 80, ty: 60, scale: 1 };
+
+let undoStack = [], redoStack = [];
+
+/* ---------- Helfer ---------- */
+const byId = id => nodes.find(n => n.id === id) || null;
+const childrenOf = id => nodes.filter(n => n.parentId === id);
+const isRoot = n => n && n.parentId === null && n.isRoot === true;
+function newId() { counter++; return "n" + counter + "_" + Math.random().toString(36).slice(2, 7); }
+function clampScale(s) { return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s)); }
+function escapeHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function depthOf(node) {
+  let d = 0, cur = node, guard = 0;
+  while (cur && cur.parentId && guard++ < 500) { cur = byId(cur.parentId); if (!cur) break; d++; }
+  return d;
+}
+function levelLabel(node) {
+  if (!node) return "";
+  if (isRoot(node)) return "Start · Buch";
+  const d = depthOf(node);
+  if (d === 0) return "Kachel";
+  if (d === 1) return "Kapitel";
+  if (d === 2) return "Szene";
+  if (d === 3) return "Sequenz";
+  return "Detail";
+}
+function nodeIcon(node) {
+  if (isRoot(node)) return "📚";
+  const d = depthOf(node);
+  if (d === 1) return "📖";
+  if (d === 2) return "🎬";
+  if (d === 3) return "✂️";
+  return "📌";
+}
+function measuredSize(node) {
+  const el = tilesEl.querySelector(`.tile[data-id="${CSS.escape(node.id)}"]`);
+  return { w: el ? el.offsetWidth : (node.w || 272), h: el ? el.offsetHeight : (node.h || 158) };
+}
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+}
+
+/* ---------- Speichern / Laden ---------- */
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ nodes, counter, zTop, view })); }
+    catch (e) { /* Datei-/Privater Modus: still weiterarbeiten */ }
+  }, 180);
+}
+function saveNow() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ nodes, counter, zTop, view })); } catch (e) {}
+}
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.nodes) || !data.nodes.length) return false;
+    nodes = sanitizeNodes(data.nodes);
+    counter = data.counter || nodes.length + 10;
+    zTop = data.zTop || nodes.length + 2;
+    if (data.view && isFinite(data.view.scale)) view = { tx: +data.view.tx || 0, ty: +data.view.ty || 0, scale: clampScale(+data.view.scale) };
+    return nodes.length > 0;
+  } catch (e) { return false; }
+}
+function sanitizeNodes(arr) {
+  const fallbackColor = PALETTE[0];
+  return arr.filter(n => n && n.id).map(n => ({
+    id: String(n.id),
+    parentId: n.parentId ? String(n.parentId) : null,
+    isRoot: !!n.isRoot,
+    x: +n.x || 0, y: +n.y || 0,
+    w: Math.min(640, Math.max(198, +n.w || 272)),
+    h: n.h ? Math.min(760, Math.max(118, +n.h)) : null,
+    title: String(n.title ?? "Ohne Titel"),
+    body: String(n.body ?? ""),
+    color: /^#[0-9a-fA-F]{6}$/.test(n.color || "") ? n.color : fallbackColor,
+    img: typeof n.img === "string" ? n.img : "",
+    z: +n.z || 1
+  }));
+}
+
+/* ---------- Demo-Daten ---------- */
+function demoNodes() {
+  counter = 100; zTop = 20;
+  const mk = (id, parentId, isRootFlag, x, y, w, title, body, color) =>
+    ({ id, parentId, isRoot: !!isRootFlag, x, y, w, h: null, title, body, color, img: "", z: 1 });
+  return [
+    mk("root", null, true, 60, 370, 304, "Der Leuchtturm",
+       "START · Das Buch – Der Leuchtturm von Ahlbeck\nLogline: Nach dem Sturm findet Mara ein fremdes Logbuch im Leuchtturm – und ahnt, wer es geschrieben hat.", GOLD),
+    mk("c1", "root", false, 470, 140, 280, "Kapitel 1 · Der Anfang",
+       "Mara zieht in den Leuchtturm von Ahlbeck. Der alte Hüter wird vermisst, nur sein Logbuch ist da.", PALETTE[0]),
+    mk("c2", "root", false, 470, 600, 280, "Kapitel 2 · Die Wendung",
+       "Ein zweiter Sturm kündigt sich an. Mara liest die letzte Logbuch-Seite – sie beschreibt exakt diese Nacht.", PALETTE[2]),
+    mk("s11", "c1", false, 870, 30, 272, "Szene 1.1 · Ankunft",
+       "Die Fähre legt an. Mara trägt ihren Koffer den Deich hinauf, Möwen kreischen.", PALETTE[0]),
+    mk("s12", "c1", false, 870, 262, 272, "Szene 1.2 · Das Logbuch",
+       "Im Wachraum liegt ein nasses Logbuch. Eintrag von heute – in Maras Handschrift?", PALETTE[0]),
+    mk("s121", "s12", false, 1270, 262, 272, "Detail · Handschrift",
+       "Nahaufnahme: Dieselben Worte wie auf Maras Notizzettel. Sie war noch nie hier … oder doch?", PALETTE[4]),
+    mk("s21", "c2", false, 870, 520, 272, "Szene 2.1 · Der Sturm",
+       "Blitz über der See. Das Licht des Leuchtturms dreht sich – und bleibt stehen.", PALETTE[2]),
+    mk("s22", "c2", false, 870, 752, 272, "Szene 2.2 · Die Stimme",
+       "Aus dem Funkgerät knistert dieselbe Stimme wie aus dem Logbuch: „Dritter Lichtstrahl …“", PALETTE[6]),
+  ];
+}
+
+/* ---------- History (Undo/Redo) ---------- */
+function snapshot() { return JSON.stringify({ nodes, counter, zTop, selectedId }); }
+function pushHistory() {
+  undoStack.push(snapshot());
+  if (undoStack.length > 90) undoStack.shift();
+  redoStack = [];
+  updateUndoButtons();
+}
+function restore(snap) {
+  const d = JSON.parse(snap);
+  nodes = d.nodes; counter = d.counter || counter; zTop = d.zTop || zTop;
+  selectedId = d.selectedId;
+  renderAll(); saveNow();
+}
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); updateUndoButtons(); toast("Rückgängig"); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); updateUndoButtons(); toast("Wiederholt"); }
+function updateUndoButtons() {
+  $("#btnUndo").disabled = !undoStack.length;
+  $("#btnRedo").disabled = !redoStack.length;
+}
+
+/* ---------- Rendering: Kacheln ---------- */
+function tileHTML(n) {
+  const root = isRoot(n);
+  const kids = childrenOf(n.id).length;
+  const accent = root ? GOLD : (n.color || PALETTE[0]);
+  const style = [`left:${n.x}px`, `top:${n.y}px`, `width:${n.w}px`, `z-index:${n.z}`, `--accent:${accent}`]
+    .concat(n.h ? [`height:${n.h}px`] : []).join(";");
+  const palette = PALETTE.map(c =>
+    `<button class="swatch" data-action="color-set" data-color="${c}" style="background:${c}" title="Farbe ${c}"></button>`).join("");
+  return `
+  <div class="tile ${root ? "root" : ""} ${n.id === selectedId ? "selected" : ""} ${n.id === freshId ? "pop" : ""}"
+       data-id="${escapeHtml(n.id)}" style="${style}">
+    <span class="anchor left"></span><span class="anchor right"></span>
+    <div class="tile-head">
+      <span class="tile-icon">${root ? "📚" : nodeIcon(n)}</span>
+      <input class="tile-title" data-field="title" value="${escapeHtml(n.title)}" placeholder="Titel …" autocomplete="off" spellcheck="false">
+      <span class="level-badge">${levelLabel(n)}</span>
+    </div>
+    ${n.img ? `<div class="tile-img"><img src="${escapeHtml(n.img)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ""}
+    <div class="tile-bodywrap">
+      <textarea class="tile-body" data-field="body" placeholder="Beschreibe diese Szene … (Stimmung, Dialog, Kamera)">${escapeHtml(n.body)}</textarea>
+    </div>
+    <div class="palette">${palette}</div>
+    <div class="tile-foot">
+      <button class="icon-btn" data-action="daughter" title="Tochter-Kachel erstellen (oder Rechtsklick auf die Kachel)">＋ Tochter</button>
+      <button class="icon-btn" data-action="duplicate" title="Kachel inkl. Töchter kopieren" ${root ? "disabled" : ""}>⧉</button>
+      ${root ? "" : `<button class="icon-btn" data-action="color" title="Farbe wählen">🎨</button>`}
+      <button class="icon-btn" data-action="image" title="Bild per URL hinzufügen / entfernen">🖼</button>
+      <button class="icon-btn danger" data-action="delete" title="Kachel löschen (Entf)" ${root ? "disabled" : ""}>🗑</button>
+      <span class="tile-meta" data-meta>${kids === 0 ? "" : kids === 1 ? "1 Tochter" : `${kids} Töchter`}</span>
+    </div>
+    <div class="resize-handle" title="Größe ziehen"></div>
+  </div>`;
+}
+
+function renderTiles() {
+  tilesEl.innerHTML = nodes.map(tileHTML).join("");
+  freshId = null;
+}
+function renderStats() {
+  const links = nodes.filter(n => n.parentId && byId(n.parentId)).length;
+  $("#stats").textContent = `${nodes.length} Kacheln · ${links} Verbindungen`;
+  document.title = `Storyboard · ${nodes.length} Kacheln`;
+}
+
+/* ---------- Rendering: Fäden ---------- */
+function perimeterPoint(cx, cy, w, h, tx, ty) {
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return { x: cx + w / 2, y: cy };
+  const sx = dx ? (w / 2) / Math.abs(dx) : Infinity;
+  const sy = dy ? (h / 2) / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy);
+  return { x: cx + dx * s, y: cy + dy * s };
+}
+function renderThreads() {
+  let paths = "", dots = "";
+  for (const child of nodes) {
+    if (!child.parentId) continue;
+    const parent = byId(child.parentId);
+    if (!parent) continue;
+    const ps = measuredSize(parent), cs = measuredSize(child);
+    const pc = { x: parent.x + ps.w / 2, y: parent.y + ps.h / 2 };
+    const cc = { x: child.x + cs.w / 2, y: child.y + cs.h / 2 };
+    const a = perimeterPoint(pc.x, pc.y, ps.w, ps.h, cc.x, cc.y);
+    const b = perimeterPoint(cc.x, cc.y, cs.w, cs.h, pc.x, pc.y);
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const off = Math.max(45, Math.min(220, dist * 0.45));
+    const horiz = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    const c1 = horiz ? `${a.x + off},${a.y}` : `${a.x},${a.y + off}`;
+    const c2 = horiz ? `${b.x - off},${b.y}` : `${b.x},${b.y - off}`;
+    const hl = (child.id === selectedId || parent.id === selectedId) ? " hl" : "";
+    paths += `<path class="thread${hl}" d="M ${a.x} ${a.y} C ${c1} ${c2} ${b.x} ${b.y}"/>`;
+    paths += `<path class="thread flow${hl}" d="M ${a.x} ${a.y} C ${c1} ${c2} ${b.x} ${b.y}"/>`;
+    const dotCol = isRoot(child) ? GOLD : (child.color || PALETTE[0]);
+    dots += `<circle class="anchor-dot" cx="${b.x}" cy="${b.y}" r="4.5" fill="${dotCol}"/>`;
+    dots += `<circle class="anchor-dot" cx="${a.x}" cy="${a.y}" r="3.5" fill="${isRoot(parent) ? GOLD : (parent.color || PALETTE[0])}"/>`;
+  }
+  threadsEl.innerHTML = paths + dots;
+}
+function renderAll() { renderTiles(); renderThreads(); renderStats(); updateMinimap(); }
+
+/* ---------- Ansicht: Pan & Zoom ---------- */
+function applyView() {
+  world.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`;
+  const gap = 26 * view.scale;
+  viewport.style.backgroundImage =
+    `radial-gradient(circle, rgba(148,168,200,${view.scale < 0.35 ? "0.20" : "0.34"}), transparent 1.6px)`;
+  viewport.style.backgroundSize = `${gap}px ${gap}px`;
+  viewport.style.backgroundPosition = `${view.tx}px ${view.ty}px`;
+  const pct = Math.round(view.scale * 100);
+  $("#zoomLabel").textContent = pct + " %";
+  const slider = $("#zoomSlider");
+  if (document.activeElement !== slider) slider.value = Math.round(view.scale * 100);
+  updateMinimap();
+  save();
+}
+function screenToWorld(clientX, clientY) {
+  const r = viewport.getBoundingClientRect();
+  return { x: (clientX - r.left - view.tx) / view.scale, y: (clientY - r.top - view.ty) / view.scale };
+}
+function zoomAt(px, py, newScale) {
+  // px/py relativ zur Viewport-Oberkante/-linkskante
+  newScale = clampScale(newScale);
+  const wx = (px - view.tx) / view.scale;
+  const wy = (py - view.ty) / view.scale;
+  view.scale = newScale;
+  view.tx = px - wx * newScale;
+  view.ty = py - wy * newScale;
+  applyView();
+}
+function zoomCenter(factor) {
+  const r = viewport.getBoundingClientRect();
+  zoomAt(r.width / 2, r.height / 2, view.scale * factor);
+}
+function contentBBox(pad = 70) {
+  if (!nodes.length) return { x: -pad, y: -pad, w: 800, h: 600 };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of nodes) {
+    const s = measuredSize(n);
+    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + s.w); maxY = Math.max(maxY, n.y + s.h);
+  }
+  return { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+}
+function fitView() {
+  const r = viewport.getBoundingClientRect();
+  if (r.width < 10 || !nodes.length) return;
+  const b = contentBBox(60);
+  const s = clampScale(Math.min(r.width / b.w, r.height / b.h, 1.25));
+  view.scale = s;
+  view.tx = (r.width - b.w * s) / 2 - b.x * s;
+  view.ty = (r.height - b.h * s) / 2 - b.y * s;
+  applyView();
+}
+function centerOn(node, targetScale) {
+  if (!node) return;
+  const r = viewport.getBoundingClientRect();
+  const s = measuredSize(node);
+  if (targetScale) view.scale = clampScale(targetScale);
+  view.tx = r.width / 2 - (node.x + s.w / 2) * view.scale;
+  view.ty = r.height / 2 - (node.y + s.h / 2) * view.scale;
+  applyView();
+}
+
+/* ---------- Minimap ---------- */
+let mmRAF = false;
+function updateMinimap() {
+  if (mmRAF) return;
+  mmRAF = true;
+  requestAnimationFrame(() => {
+    mmRAF = false;
+    const MW = minimapEl.clientWidth, MH = minimapEl.clientHeight;
+    if (!MW || !nodes.length) return;
+    const b = contentBBox(90);
+    const s = Math.min(MW / b.w, MH / b.h);
+    const ox = (MW - b.w * s) / 2 - b.x * s;
+    const oy = (MH - b.h * s) / 2 - b.y * s;
+    minimapEl.dataset.map = JSON.stringify({ s, ox, oy });
+    let html = `<span class="mm-label">Karte</span>`;
+    for (const n of nodes) {
+      const sz = measuredSize(n);
+      const col = isRoot(n) ? GOLD : (n.color || "#888");
+      html += `<span class="mm-node" style="left:${n.x * s + ox}px;top:${n.y * s + oy}px;width:${Math.max(3, sz.w * s)}px;height:${Math.max(3, sz.h * s)}px;background:${col}"></span>`;
+    }
+    const r = viewport.getBoundingClientRect();
+    const vx = (-view.tx / view.scale) * s + ox;
+    const vy = (-view.ty / view.scale) * s + oy;
+    html += `<span class="mm-view" style="left:${vx}px;top:${vy}px;width:${r.width / view.scale * s}px;height:${r.height / view.scale * s}px"></span>`;
+    minimapEl.innerHTML = html;
+  });
+}
+function minimapJump(e) {
+  let m;
+  try { m = JSON.parse(minimapEl.dataset.map || "{}"); } catch (err) { return; }
+  if (!m.s) return;
+  const r = minimapEl.getBoundingClientRect();
+  const wx = (e.clientX - r.left - m.ox) / m.s;
+  const wy = (e.clientY - r.top - m.oy) / m.s;
+  const vr = viewport.getBoundingClientRect();
+  view.tx = vr.width / 2 - wx * view.scale;
+  view.ty = vr.height / 2 - wy * view.scale;
+  applyView();
+}
+minimapEl.addEventListener("pointerdown", e => {
+  e.stopPropagation();
+  try { minimapEl.setPointerCapture(e.pointerId); } catch (err) {}
+  minimapJump(e);
+  const move = ev => minimapJump(ev);
+  const up = () => {
+    minimapEl.removeEventListener("pointermove", move);
+    minimapEl.removeEventListener("pointerup", up);
+    minimapEl.removeEventListener("pointercancel", up);
+  };
+  minimapEl.addEventListener("pointermove", move);
+  minimapEl.addEventListener("pointerup", up);
+  minimapEl.addEventListener("pointercancel", up);
+});
+
+/* ---------- Kachel erstellen / löschen / kopieren ---------- */
+function overlaps(x, y, w, h, pad = 26) {
+  return nodes.some(n => {
+    const s = measuredSize(n);
+    return x - pad < n.x + s.w && x + w + pad > n.x && y - pad < n.y + s.h && y + h + pad > n.y;
+  });
+}
+function findSpotForDaughter(parent) {
+  const ps = measuredSize(parent);
+  const w = 272, h = 158;
+  const rightX = parent.x + ps.w + 95;
+  const alignedY = parent.y + (ps.h - h) / 2;
+  // Ideal: rechts, auf gleicher Höhe wie das Eltern-Element
+  if (!overlaps(rightX, alignedY, w, h)) return { x: rightX, y: alignedY };
+  // Sonst: nächsten freien Platz suchen (unter/über/links daneben), nach Abstand sortiert
+  const dxs = [ps.w + 95, 0, -(w + 95), ps.w + 95 + w + 40, -(w + 95 + ps.w + 40)];
+  const cands = [];
+  for (const dx of dxs) {
+    // Reihenfolge: 0, +1, -1, +2, -2 … (unterhalb wird bei Gleichstand bevorzugt)
+    for (let m = 0; m <= 8; m++) {
+      for (const k of (m === 0 ? [0] : [m, -m])) {
+        const dy = k * (h + 32);
+        cands.push({ x: parent.x + dx, y: alignedY + dy, dist: Math.hypot(dx, dy) });
+      }
+    }
+  }
+  cands.sort((a, b) => a.dist - b.dist);
+  for (const c of cands) if (!overlaps(c.x, c.y, w, h)) return c;
+  // Notfall: unterhalb aller Kacheln
+  const maxY = nodes.reduce((m, n) => Math.max(m, n.y + measuredSize(n).h), parent.y);
+  return { x: parent.x, y: maxY + 70 };
+}
+function autoChildTitle(parent) {
+  const idx = childrenOf(parent.id).length + 1;
+  const d = depthOf(parent) + 1;
+  if (d === 1) return `Kapitel ${idx}`;
+  if (d === 2) {
+    const m = (parent.title || "").match(/Kapitel\s+(\d+)/i);
+    return m ? `Szene ${m[1]}.${idx}` : `Szene ${idx}`;
+  }
+  if (d === 3) return `Sequenz ${idx}`;
+  return `Detail ${idx}`;
+}
+function createDaughter(parent, openEdit = true) {
+  pushHistory();
+  const spot = findSpotForDaughter(parent);
+  const node = {
+    id: newId(), parentId: parent.id, isRoot: false,
+    x: Math.round(spot.x), y: Math.round(spot.y), w: 272, h: null,
+    title: autoChildTitle(parent), body: "",
+    color: isRoot(parent) ? PALETTE[childrenOf(parent.id).length % PALETTE.length] : (parent.color || PALETTE[0]),
+    img: "", z: ++zTop
+  };
+  nodes.push(node);
+  selectedId = node.id;
+  freshId = node.id;
+  renderAll(); saveNow();
+  ensureTileVisible(node);
+  if (openEdit) focusTitle(node.id);
+  return node;
+}
+function createFreeTile(wx, wy) {
+  pushHistory();
+  const idx = nodes.filter(n => !n.isRoot && !n.parentId).length + 1;
+  const node = {
+    id: newId(), parentId: null, isRoot: false,
+    x: Math.round(wx - 136), y: Math.round(wy - 20), w: 272, h: null,
+    title: `Neue Kachel ${idx}`, body: "", color: PALETTE[(idx - 1) % PALETTE.length],
+    img: "", z: ++zTop
+  };
+  nodes.push(node);
+  selectedId = node.id;
+  freshId = node.id;
+  renderAll(); saveNow();
+  focusTitle(node.id);
+  return node;
+}
+function collectSubtree(id) {
+  const out = [], stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    out.push(cur);
+    childrenOf(cur).forEach(c => stack.push(c.id));
+  }
+  return out;
+}
+function deleteNode(id) {
+  const node = byId(id);
+  if (!node || isRoot(node)) return;
+  const taken = collectSubtree(id);
+  if (taken.length > 1 && !confirm(`Diese Kachel hat ${taken.length - 1} Tochter-Kachel(n).\nGesamt ${taken.length} Kacheln löschen? (Strg+Z macht es rückgängig)`)) return;
+  pushHistory();
+  const kill = new Set(taken);
+  nodes = nodes.filter(n => !kill.has(n.id));
+  if (kill.has(selectedId)) selectedId = node.parentId && byId(node.parentId) ? node.parentId : null;
+  renderAll(); saveNow();
+  toast(`${taken.length} Kachel(n) gelöscht – Strg+Z zum Rückgängig`);
+}
+function duplicateNode(id) {
+  const src = byId(id);
+  if (!src || isRoot(src)) return;
+  pushHistory();
+  const sub = collectSubtree(id);
+  const idMap = new Map();
+  sub.forEach(oldId => idMap.set(oldId, newId()));
+  const copies = sub.map(oldId => {
+    const o = byId(oldId);
+    return {
+      ...o, id: idMap.get(oldId),
+      parentId: oldId === id ? o.parentId : idMap.get(o.parentId),
+      isRoot: false,
+      x: o.x + 38, y: o.y + 38, z: ++zTop,
+      title: oldId === id ? o.title + " (Kopie)" : o.title,
+      h: o.h
+    };
+  });
+  nodes.push(...copies);
+  selectedId = idMap.get(id);
+  freshId = selectedId;
+  renderAll(); saveNow();
+  toast("Kopie inkl. Töchter erstellt");
+}
+function ensureTileVisible(node) {
+  const s = measuredSize(node);
+  const r = viewport.getBoundingClientRect();
+  const margin = 18;
+  let sx = view.tx + node.x * view.scale;
+  let sy = view.ty + node.y * view.scale;
+  const sw = s.w * view.scale, sh = s.h * view.scale;
+  if (sx < margin) view.tx += margin - sx;
+  else if (sx + sw > r.width - margin) view.tx -= (sx + sw) - (r.width - margin);
+  sx = view.tx + node.x * view.scale;
+  sy = view.ty + node.y * view.scale;
+  if (sy < margin) view.ty += margin - sy;
+  else if (sy + sh > r.height - margin) view.ty -= (sy + sh) - (r.height - margin);
+  applyView();
+}
+function focusTitle(id) {
+  const el = tilesEl.querySelector(`.tile[data-id="${CSS.escape(id)}"] .tile-title`);
+  if (el) { el.focus({ preventScroll: true }); el.select(); }
+}
+function focusBody(id) {
+  const el = tilesEl.querySelector(`.tile[data-id="${CSS.escape(id)}"] .tile-body`);
+  if (el) { el.focus({ preventScroll: true }); const l = el.value.length; el.setSelectionRange(l, l); }
+}
+function selectTile(id) {
+  if (selectedId === id) { renderThreads(); return; }
+  selectedId = id;
+  tilesEl.querySelectorAll(".tile").forEach(t => t.classList.toggle("selected", t.dataset.id === id));
+  renderThreads();
+}
+
+/* ---------- Pointer-Logik: Pan / Ziehen / Resize / Pinch ---------- */
+let drag = null; // {kind: 'pan'|'tile'|'resize', ...}
+const activePointers = new Map();
+let pinch = null; // {lastDist, lastCx, lastCy}
+let spaceDown = false;
+
+function safeCapture(el, id) { try { el.setPointerCapture(id); } catch (err) { /* synthetische Events */ } }
+function tileElFromEvent(e) {
+  const t = e.target.closest ? e.target.closest(".tile") : null;
+  return t ? byId(t.dataset.id) : null;
+}
+function isInteractive(target) {
+  return !!target.closest("button, input, textarea, .palette, a, select");
+}
+
+viewport.addEventListener("pointerdown", e => {
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 2) {
+    // Pinch übernehmen, laufendes Ziehen abbrechen
+    drag = null;
+    const [p1, p2] = [...activePointers.values()];
+    const r = viewport.getBoundingClientRect();
+    pinch = {
+      lastDist: Math.hypot(p1.x - p2.x, p1.y - p2.y),
+      lastCx: (p1.x + p2.x) / 2 - r.left,
+      lastCy: (p1.y + p2.y) / 2 - r.top
+    };
+    viewport.classList.add("panning");
+    return;
+  }
+  if (activePointers.size > 2) return;
+  if (e.button === 2) return; // Rechtsklick = Kontextmenü (Tochter), kein Pan
+
+  const tileEl = e.target.closest ? e.target.closest(".tile") : null;
+  const interactive = isInteractive(e.target);
+
+  if (tileEl && e.target.closest(".resize-handle")) {
+    const node = byId(tileEl.dataset.id);
+    if (!node) return;
+    selectTile(node.id);
+    pushHistory();
+    const s = measuredSize(node);
+    if (!node.h) { node.h = s.h; tileEl.style.height = node.h + "px"; }
+    const w0 = screenToWorld(e.clientX, e.clientY);
+    drag = { kind: "resize", id: node.id, el: tileEl, startWX: w0.x, startWY: w0.y, startW: node.w, startH: node.h, moved: false };
+    safeCapture(viewport, e.pointerId);
+    e.preventDefault();
+    return;
+  }
+  if (tileEl && !interactive) {
+    const node = byId(tileEl.dataset.id);
+    if (!node) return;
+    selectTile(node.id);
+    node.z = ++zTop;
+    tileEl.style.zIndex = node.z;
+    const w0 = screenToWorld(e.clientX, e.clientY);
+    drag = { kind: "tile", id: node.id, el: tileEl, startWX: w0.x, startWY: w0.y, startX: node.x, startY: node.y, moved: false };
+    tileEl.classList.add("dragging");
+    safeCapture(viewport, e.pointerId);
+    return;
+  }
+  if (interactive) return; // Textfelder & Buttons normal bedienen
+
+  // Hintergrund: Pan
+  selectedId = null;
+  tilesEl.querySelectorAll(".tile.selected").forEach(t => t.classList.remove("selected"));
+  renderThreads();
+  drag = { kind: "pan", startCX: e.clientX, startCY: e.clientY, startTX: view.tx, startTY: view.ty };
+  viewport.classList.add("panning");
+  safeCapture(viewport, e.pointerId);
+});
+
+viewport.addEventListener("pointermove", e => {
+  if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pinch && activePointers.size >= 2) {
+    const [p1, p2] = [...activePointers.values()];
+    const r = viewport.getBoundingClientRect();
+    const cx = (p1.x + p2.x) / 2 - r.left, cy = (p1.y + p2.y) / 2 - r.top;
+    const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    if (pinch.lastDist > 0 && dist > 0) {
+      zoomAt(cx, cy, view.scale * (dist / pinch.lastDist));
+      view.tx += cx - pinch.lastCx;
+      view.ty += cy - pinch.lastCy;
+      applyView();
+    }
+    pinch.lastDist = dist; pinch.lastCx = cx; pinch.lastCy = cy;
+    return;
+  }
+  if (!drag) return;
+
+  if (drag.kind === "pan") {
+    view.tx = drag.startTX + (e.clientX - drag.startCX);
+    view.ty = drag.startTY + (e.clientY - drag.startCY);
+    applyView();
+  } else if (drag.kind === "tile") {
+    const node = byId(drag.id);
+    if (!node) return;
+    if (!drag.moved) { pushHistory(); drag.moved = true; }
+    const w = screenToWorld(e.clientX, e.clientY);
+    node.x = Math.round(drag.startX + (w.x - drag.startWX));
+    node.y = Math.round(drag.startY + (w.y - drag.startWY));
+    drag.el.style.left = node.x + "px";
+    drag.el.style.top = node.y + "px";
+    renderThreads();
+    updateMinimap();
+  } else if (drag.kind === "resize") {
+    const node = byId(drag.id);
+    if (!node) return;
+    drag.moved = true;
+    const w = screenToWorld(e.clientX, e.clientY);
+    node.w = Math.round(Math.min(640, Math.max(198, drag.startW + (w.x - drag.startWX))));
+    node.h = Math.round(Math.min(760, Math.max(118, drag.startH + (w.y - drag.startWY))));
+    drag.el.style.width = node.w + "px";
+    drag.el.style.height = node.h + "px";
+    renderThreads();
+  }
+});
+
+function endPointer(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) pinch = null;
+  if (!drag) { viewport.classList.remove("panning"); return; }
+  if (drag.kind === "tile") {
+    drag.el.classList.remove("dragging");
+    if (drag.moved) saveNow();
+  }
+  if (drag.kind === "resize" && drag.moved) saveNow();
+  if (drag.kind === "pan") saveNow();
+  drag = null;
+  viewport.classList.remove("panning");
+  updateMinimap();
+}
+viewport.addEventListener("pointerup", endPointer);
+viewport.addEventListener("pointercancel", endPointer);
+
+/* ---------- Mausrad-Zoom (zur Mausposition) ---------- */
+viewport.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = viewport.getBoundingClientRect();
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  const delta = Math.max(-120, Math.min(120, e.deltaY));
+  const factor = Math.exp(-delta * (e.ctrlKey ? 0.004 : 0.0016));
+  zoomAt(px, py, view.scale * factor);
+}, { passive: false });
+
+/* ---------- Rechtsklick: Tochter erstellen ---------- */
+viewport.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const tileEl = e.target.closest ? e.target.closest(".tile") : null;
+  if (tileEl) {
+    const parent = byId(tileEl.dataset.id);
+    if (parent) {
+      selectTile(parent.id);
+      const child = createDaughter(parent);
+      toast(`Tochter erstellt: „${child.title}“ – per Faden mit „${parent.title}“ verbunden`);
+      return;
+    }
+  }
+  const w = screenToWorld(e.clientX, e.clientY);
+  createFreeTile(w.x, w.y);
+  toast("Neue Kachel erstellt");
+});
+
+/* ---------- Doppelklick ---------- */
+viewport.addEventListener("dblclick", e => {
+  const tileEl = e.target.closest ? e.target.closest(".tile") : null;
+  if (tileEl) {
+    const node = byId(tileEl.dataset.id);
+    if (node) { selectTile(node.id); focusBody(node.id); }
+    return;
+  }
+  const w = screenToWorld(e.clientX, e.clientY);
+  createFreeTile(w.x, w.y);
+});
+
+/* ---------- Kachel-Buttons & Texteingaben (Delegation) ---------- */
+viewport.addEventListener("click", e => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const tileEl = btn.closest(".tile");
+  if (!tileEl) return;
+  const node = byId(tileEl.dataset.id);
+  if (!node) return;
+  const action = btn.dataset.action;
+  if (action === "daughter") { createDaughter(node); toast("Tochter-Kachel erstellt"); }
+  else if (action === "delete") deleteNode(node.id);
+  else if (action === "duplicate") duplicateNode(node.id);
+  else if (action === "color") {
+    tilesEl.querySelectorAll(".tile.palette-open").forEach(t => { if (t !== tileEl) t.classList.remove("palette-open"); });
+    tileEl.classList.toggle("palette-open");
+  }
+  else if (action === "color-set") {
+    pushHistory();
+    node.color = btn.dataset.color;
+    node.z = ++zTop;
+    tileEl.classList.remove("palette-open");
+    renderAll(); saveNow();
+  }
+  else if (action === "image") {
+    const url = prompt("Bild-URL für diese Kachel (leer lassen = Bild entfernen):", node.img || "");
+    if (url === null) return;
+    const u = url.trim();
+    if (u && !/^(https?:\/\/|data:image\/|\/|blob:|\.)/i.test(u)) { toast("Bitte eine gültige Bild-URL (http/https/data) eingeben"); return; }
+    pushHistory();
+    node.img = u;
+    renderAll(); saveNow();
+    toast(u ? "Bild hinzugefügt" : "Bild entfernt");
+  }
+});
+
+viewport.addEventListener("input", e => {
+  const field = e.target.dataset ? e.target.dataset.field : null;
+  if (!field) return;
+  const tileEl = e.target.closest(".tile");
+  if (!tileEl) return;
+  const node = byId(tileEl.dataset.id);
+  if (!node) return;
+  node[field] = e.target.value;
+  if (field === "title") {
+    const badge = tileEl.querySelector(".level-badge");
+    if (badge) badge.textContent = levelLabel(node);
+    const rootTitleDirty = isRoot(node);
+    if (rootTitleDirty) document.title = "Storyboard · " + (node.title || "Buch");
+  }
+  save();
+});
+let editSnapshotTakenFor = null;
+viewport.addEventListener("focusin", e => {
+  if (!e.target.dataset || !e.target.dataset.field) return;
+  const tileEl = e.target.closest(".tile");
+  if (!tileEl) return;
+  selectTile(tileEl.dataset.id);
+  if (editSnapshotTakenFor !== tileEl.dataset.id + e.target.dataset.field) {
+    pushHistory();
+    editSnapshotTakenFor = tileEl.dataset.id + e.target.dataset.field;
+  }
+});
+viewport.addEventListener("focusout", e => {
+  if (e.target.dataset && e.target.dataset.field) { editSnapshotTakenFor = null; saveNow(); }
+});
+
+/* ---------- Toolbar ---------- */
+$("#btnZoomIn").addEventListener("click", () => zoomCenter(1.25));
+$("#btnZoomOut").addEventListener("click", () => zoomCenter(1 / 1.25));
+$("#zoomLabel").addEventListener("click", fitView);
+$("#btnFit").addEventListener("click", fitView);
+$("#btnBook").addEventListener("click", () => {
+  const root = nodes.find(isRoot);
+  if (root) { centerOn(root, Math.max(view.scale, 0.85)); toast("📚 Start-Kachel: Das Buch"); }
+});
+$("#btnNew").addEventListener("click", () => {
+  const r = viewport.getBoundingClientRect();
+  const center = screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+  const node = createFreeTile(center.x + (Math.random() * 60 - 30), center.y - 80 + (Math.random() * 60 - 30));
+  toast(`Neue Kachel: „${node.title}“`);
+});
+$("#btnUndo").addEventListener("click", undo);
+$("#btnRedo").addEventListener("click", redo);
+$("#btnReset").addEventListener("click", () => {
+  if (!confirm("Das Beispiel-Storyboard neu laden?\nDeine Änderungen werden ersetzt (vorher ggf. Export nutzen).")) return;
+  pushHistory();
+  nodes = demoNodes();
+  selectedId = null;
+  renderAll(); saveNow(); fitView();
+  toast("Demo-Storyboard geladen");
+});
+$("#btnExport").addEventListener("click", () => {
+  const data = JSON.stringify({ app: "storyboard-buch", version: 1, exportedAt: new Date().toISOString(), nodes, counter, zTop }, null, 2);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  a.download = "storyboard.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("storyboard.json gespeichert");
+});
+const fileInput = $("#fileImport");
+$("#btnImport").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  const f = fileInput.files && fileInput.files[0];
+  fileInput.value = "";
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const arr = Array.isArray(data) ? data : data.nodes;
+      if (!Array.isArray(arr) || !arr.length) throw new Error("keine Kacheln");
+      pushHistory();
+      nodes = sanitizeNodes(arr);
+      counter = Math.max(data.counter || 0, nodes.length + 10);
+      zTop = Math.max(data.zTop || 0, nodes.length + 2);
+      selectedId = null;
+      renderAll(); saveNow(); fitView();
+      toast(`${nodes.length} Kacheln importiert`);
+    } catch (err) {
+      toast("Import fehlgeschlagen: ungültige JSON-Datei");
+    }
+  };
+  reader.readAsText(f);
+});
+$("#zoomSlider").addEventListener("input", e => {
+  const r = viewport.getBoundingClientRect();
+  zoomAt(r.width / 2, r.height / 2, (+e.target.value) / 100);
+});
+
+/* ---------- Hilfe ---------- */
+const helpOverlay = $("#helpOverlay");
+$("#btnHelp").addEventListener("click", () => helpOverlay.classList.add("open"));
+$("#btnCloseHelp").addEventListener("click", () => helpOverlay.classList.remove("open"));
+helpOverlay.addEventListener("click", e => { if (e.target === helpOverlay) helpOverlay.classList.remove("open"); });
+
+/* ---------- Tastatur ---------- */
+function isEditingTarget(t) {
+  return t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable);
+}
+document.addEventListener("keydown", e => {
+  const editing = isEditingTarget(e.target);
+  if (e.code === "Space" && !editing && e.target.tagName !== "BUTTON") {
+    spaceDown = true; viewport.classList.add("space-pan"); e.preventDefault(); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === "z") || e.key.toLowerCase() === "y")) { e.preventDefault(); redo(); return; }
+  if (editing) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    if (selectedId) { duplicateNode(selectedId); toast("Kachel kopiert"); }
+    return;
+  }
+  if (e.key === "Delete" || e.key === "Backspace") {
+    if (selectedId) { e.preventDefault(); deleteNode(selectedId); }
+    return;
+  }
+  if (e.key === "+" || e.key === "=") zoomCenter(1.2);
+  else if (e.key === "-" || e.key === "_") zoomCenter(1 / 1.2);
+  else if (e.key === "0") fitView();
+  else if (e.key === "Escape") {
+    selectedId = null;
+    tilesEl.querySelectorAll(".tile.selected").forEach(t => t.classList.remove("selected"));
+    helpOverlay.classList.remove("open");
+    renderThreads();
+  }
+});
+document.addEventListener("keyup", e => {
+  if (e.code === "Space") { spaceDown = false; viewport.classList.remove("space-pan"); }
+});
+
+/* ---------- Init ---------- */
+function init() {
+  const loaded = loadSaved();
+  if (!loaded) nodes = demoNodes();
+  renderAll();
+  updateUndoButtons();
+  if (!loaded) fitView(); else applyView();
+  saveNow();
+  // Fenstergröße geändert -> Minimap neu zeichnen
+  window.addEventListener("resize", () => { updateMinimap(); });
+  window.addEventListener("beforeunload", saveNow);
+}
+init();
+</script>
+</body>
+</html>
